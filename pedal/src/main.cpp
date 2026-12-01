@@ -1,10 +1,12 @@
 // Foot pedal: Seeed Studio XIAO ESP32S3 (102010634) as a BLE client.
-// Each press of the footswitch toggles the mode and writes '0' or '1' to the
-// main ESP32-S3-DevKitC-1 (BLE server, see ../src/main.cpp).
-// Each press of button J2 toggles the green LED on the main board and writes
-// 'G' (on) or 'g' (off).
+// Two buttons select the color of the RGB LED on the main ESP32-S3-DevKitC-1
+// (BLE server, see ../src/main.cpp). The LED starts green.
+//   Button J1   -> green, sends 'G'
+//   Footswitch  -> blue,  sends 'B'
+// Pressing the button for the color that is already showing changes nothing;
+// the LED only changes when the other button is pressed.
 //
-// Wiring: footswitch between D1 (GPIO2) and GND; button J2 between D2 (GPIO3)
+// Wiring: footswitch between D1 (GPIO2) and GND; button J1 between D3 (GPIO4)
 // and GND. The internal pull-ups are used, so no external resistors are needed.
 // Onboard LED (GPIO21, active low): blinking = searching, solid = connected.
 
@@ -17,8 +19,8 @@
 static BLEUUID SERVICE_UUID("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
 static BLEUUID CHARACTERISTIC_UUID("beb5483e-36e1-4688-b7f5-ea07361b26a8");
 
-constexpr int PIN_SWITCH = D1;        // footswitch to GND
-constexpr int PIN_J2 = D3;            // button J2 to GND (change if J2 is wired elsewhere)
+constexpr int PIN_SWITCH = D1;        // footswitch to GND -> blue
+constexpr int PIN_J1 = D3;            // button J1 to GND  -> green
 constexpr int PIN_LED = LED_BUILTIN;  // GPIO21, active low
 constexpr uint32_t DEBOUNCE_MS = 30;
 constexpr uint32_t SCAN_SECONDS = 3;
@@ -27,10 +29,10 @@ static BLEAdvertisedDevice *target = nullptr;  // receiver found by the scan
 static BLEClient *client = nullptr;
 static BLERemoteCharacteristic *modeChar = nullptr;
 static volatile bool connected = false;
-static bool needSync = false;  // send the current mode right after (re)connecting
+static bool needSync = false;  // send the current color right after (re)connecting
 
-static uint8_t mode = 0;       // 0 = channel A (triangle), 1 = channel B (modified)
-static uint8_t green = 0;      // 0 = green LED off, 1 = green LED on (button J2)
+enum Color : uint8_t { COLOR_GREEN = 'G', COLOR_BLUE = 'B' };
+static Color color = COLOR_GREEN;    // must match the main board's startup color
 
 // ---------- BLE callbacks ----------
 class ScanCallbacks : public BLEAdvertisedDeviceCallbacks {
@@ -82,18 +84,22 @@ static bool connectToReceiver() {
   return true;
 }
 
-static void sendMode() {
+static void sendColor() {
   if (!connected || !modeChar) return;
-  uint8_t c = mode ? '1' : '0';
+  uint8_t c = color;
   modeChar->writeValue(&c, 1, true);  // write with response so delivery is confirmed
-  Serial.printf("Sent mode %c\n", c);
+  Serial.printf("Sent color %c\n", c);
 }
 
-static void sendGreen() {
-  if (!connected || !modeChar) return;
-  uint8_t c = green ? 'G' : 'g';
-  modeChar->writeValue(&c, 1, true);
-  Serial.printf("Sent green %c\n", c);
+// Select a color. Does nothing if that color is already selected.
+static void selectColor(Color c, const char *who) {
+  if (c == color) {
+    Serial.printf("%s pressed -> already %s, no change\n", who, c == COLOR_GREEN ? "green" : "blue");
+    return;
+  }
+  color = c;
+  Serial.printf("%s pressed -> %s\n", who, c == COLOR_GREEN ? "green" : "blue");
+  sendColor();  // if not connected, the color is sent on reconnect
 }
 
 // Debounced push button wired to GND (internal pull-up).
@@ -119,7 +125,7 @@ struct Button {
 };
 
 static Button pedal(PIN_SWITCH);
-static Button buttonJ2(PIN_J2);
+static Button buttonJ1(PIN_J1);
 
 static void updateLed() {
   bool on = connected || ((millis() / 250) % 2);  // solid when connected, blink otherwise
@@ -130,7 +136,7 @@ static void updateLed() {
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_SWITCH, INPUT_PULLUP);
-  pinMode(PIN_J2, INPUT_PULLUP);
+  pinMode(PIN_J1, INPUT_PULLUP);
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, HIGH);
 
@@ -144,19 +150,8 @@ void setup() {
 }
 
 void loop() {
-  // Pedal press: toggle mode. If not connected, the new mode is sent on reconnect.
-  if (pedal.pressed()) {
-    mode ^= 1;
-    Serial.printf("Pedal pressed -> mode %u\n", mode);
-    sendMode();
-  }
-
-  // Button J2: toggle the green LED on the main board. Also re-sent on reconnect.
-  if (buttonJ2.pressed()) {
-    green ^= 1;
-    Serial.printf("J2 pressed -> green %u\n", green);
-    sendGreen();
-  }
+  if (pedal.pressed()) selectColor(COLOR_BLUE, "Footswitch");
+  if (buttonJ1.pressed()) selectColor(COLOR_GREEN, "J1");
 
   if (!connected) {
     if (target) {
@@ -170,8 +165,7 @@ void loop() {
     }
   } else if (needSync) {
     needSync = false;
-    sendMode();   // keep the receiver in step after a reconnect or receiver reset
-    sendGreen();
+    sendColor();  // keep the receiver in step after a reconnect or receiver reset
   }
 
   updateLed();

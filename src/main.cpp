@@ -9,17 +9,17 @@ constexpr gpio_num_t LED_RGB = GPIO_NUM_38;
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 
-// Commands written to the characteristic:
-//   '1' / '0' : mode on / off (footswitch)  -> blue on the RGB LED
-//   'G' / 'g' : green LED on / off (button J2 on the pedal)
-// Both can be on at once; the RGB LED then shows both colors mixed.
-static bool modeOn = false;
-static bool greenOn = false;
+// Commands written to the characteristic (one byte):
+//   'G' : green (button J1 on the pedal)
+//   'B' : blue  (footswitch on the pedal)
+// The LED is always one of the two colors and starts green. Re-sending the
+// current color changes nothing.
+enum Color : uint8_t { COLOR_GREEN = 'G', COLOR_BLUE = 'B' };
+static Color color = COLOR_GREEN;
 
 static void updateLed() {
-    uint8_t g = greenOn ? 150 : (modeOn ? 6 : 0);
-    uint8_t b = modeOn ? 150 : 0;
-    neopixelWrite(LED_RGB, 0, g, b);
+    if (color == COLOR_GREEN) neopixelWrite(LED_RGB, 0, 150, 0);
+    else                neopixelWrite(LED_RGB, 0, 6, 150);
 }
 
 // Restart advertising after a disconnect so the pedal (or laptop) can reconnect
@@ -39,10 +39,8 @@ class LEDCallbacks: public BLECharacteristicCallbacks {
         String value = pCharacteristic->getValue().c_str();
         if (value.length() == 0) return;
         switch (value[0]) {
-            case '1': modeOn = true;   Serial.println("BLE Command Received: mode ON");   break;
-            case '0': modeOn = false;  Serial.println("BLE Command Received: mode OFF");  break;
-            case 'G': greenOn = true;  Serial.println("BLE Command Received: green ON");  break;
-            case 'g': greenOn = false; Serial.println("BLE Command Received: green OFF"); break;
+            case 'G': color = COLOR_GREEN; Serial.println("BLE Command Received: green"); break;
+            case 'B': color = COLOR_BLUE;  Serial.println("BLE Command Received: blue");  break;
             default:
                 Serial.printf("BLE Command Received: unknown '%c'\n", value[0]);
                 return;
@@ -54,7 +52,7 @@ class LEDCallbacks: public BLECharacteristicCallbacks {
 void setup() {
   Serial.begin(115200);
   
-  // Clear RGB LED state on boot
+  // Start green
   updateLed();
 
   // Initialize BLE

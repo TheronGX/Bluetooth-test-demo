@@ -21,10 +21,8 @@ async def main():
     async with BleakClient(device) as client:
         print(f"Connected to {DEVICE_NAME}\n")
         print("--- Controls ---")
-        print("Type '1' + Enter -> Turn RGB LED On")
-        print("Type '0' + Enter -> Turn RGB LED Off")
-        print("Type 'G' + Enter -> Green LED On (same as pedal button J2)")
-        print("Type 'g' + Enter -> Green LED Off")
+        print("Type 'G' + Enter -> Green (same as pedal button J1)")
+        print("Type 'B' + Enter -> Blue (same as footswitch)")
         print("Type 'q' + Enter -> Quit\n")
 
         loop = asyncio.get_event_loop()
@@ -34,22 +32,14 @@ async def main():
             user_input = await loop.run_in_executor(None, input, "Key press > ")
             cmd = user_input.strip()
 
-            if cmd == '1':
-                # Write byte string '1' to the characteristic
-                await client.write_gatt_char(CHARACTERISTIC_UUID, b'1')
-                print("-> Command Sent: LED ON")
-            elif cmd == '0':
-                # Write byte string '0' to the characteristic
-                await client.write_gatt_char(CHARACTERISTIC_UUID, b'0')
-                print("-> Command Sent: LED OFF")
-            elif cmd in ('G', 'g'):
-                await client.write_gatt_char(CHARACTERISTIC_UUID, cmd.encode())
-                print(f"-> Command Sent: green {'ON' if cmd == 'G' else 'OFF'}")
+            if cmd.upper() in ('G', 'B'):
+                await client.write_gatt_char(CHARACTERISTIC_UUID, cmd.upper().encode())
+                print(f"-> Command Sent: {'green' if cmd.upper() == 'G' else 'blue'}")
             elif cmd.lower() == 'q':
                 print("Disconnecting and exiting...")
                 break
             else:
-                print("Invalid input. Use '1'/'0' for mode, 'G'/'g' for green, or 'q' to quit.")
+                print("Invalid input. Use 'G' for green, 'B' for blue, or 'q' to quit.")
 
 if __name__ == "__main__":
     try:
