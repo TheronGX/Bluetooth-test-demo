@@ -11,11 +11,9 @@ constexpr uint8_t LED_RGB = PIN_LED_RGB;
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 
-// Commands written to the characteristic (one byte):
-//   'G' : green (button J1 on the pedal)
-//   'B' : blue  (footswitch on the pedal)
-// The LED is always one of the two colors and starts green. Re-sending the
-// current color changes nothing.
+// Commands written to the characteristic (one byte), sent by the pedal:
+//   'C' : toggle the RGB LED between green and blue (footswitch). Starts green.
+//   'R' : toggle the relay on/off (button J1). Starts off. See board_io.cpp.
 enum Color : uint8_t { COLOR_GREEN = 'G', COLOR_BLUE = 'B' };
 static Color color = COLOR_GREEN;
 
@@ -41,8 +39,14 @@ class LEDCallbacks: public BLECharacteristicCallbacks {
         String value = pCharacteristic->getValue().c_str();
         if (value.length() == 0) return;
         switch (value[0]) {
-            case 'G': color = COLOR_GREEN; Serial.println("BLE Command Received: green"); break;
-            case 'B': color = COLOR_BLUE;  Serial.println("BLE Command Received: blue");  break;
+            case 'C':
+                color = (color == COLOR_GREEN) ? COLOR_BLUE : COLOR_GREEN;
+                Serial.printf("BLE Command Received: color -> %s\n", color == COLOR_GREEN ? "green" : "blue");
+                break;
+            case 'R':
+                Serial.println("BLE Command Received: relay toggle");
+                relayToggle();
+                return;
             default:
                 Serial.printf("BLE Command Received: unknown '%c'\n", value[0]);
                 return;

@@ -10,16 +10,16 @@
 // If the printed rail voltage differs from a multimeter, adjust this ratio.
 constexpr float RAIL_DIVIDER = (100.0f + 10.0f) / 10.0f;   // = 11.0
 
-// Turn AMP_EN / RELAY_EN on once the rail has been above RAIL_ON_V for
-// RAIL_ON_HOLD_MS. Turn them off as soon as it drops below RAIL_OFF_V.
+// Turn AMP_EN on once the rail has been above RAIL_ON_V for RAIL_ON_HOLD_MS.
+// Turn it off as soon as the rail drops below RAIL_OFF_V.
+// RELAY_EN is switched by the pedal (button J1), starts off, and is only allowed
+// on while AMP_EN is on. If the rail drops, the relay turns off and stays off
+// until the pedal turns it on again.
 // The gap between the two thresholds stops the outputs chattering near the limit.
 constexpr float    RAIL_ON_V       = 21.0f;
 constexpr float    RAIL_OFF_V      = 19.0f;
 constexpr uint32_t RAIL_ON_HOLD_MS = 200;
 
-// Power-up order: AMP_EN first, RELAY_EN after this delay. Power-down: RELAY_EN
-// off first, then AMP_EN. Set to 0 to switch both together.
-constexpr uint32_t RELAY_DELAY_MS = 250;
 
 // Encoder: most detented encoders give 4 transitions per click.
 // If one click moves the count by 2 or by 1/2, change this to 2 or 1.
@@ -31,20 +31,23 @@ static const SPISettings DAC_SPI_SETTINGS(10000000, MSBFIRST, SPI_MODE0);
 // =====================================================================
 // Power: rail sensing and enables
 // =====================================================================
-enum class PowerState { OFF, WAIT_STABLE, AMP_ON, ON };
+enum class PowerState { OFF, WAIT_STABLE, ON };
 static PowerState powerState = PowerState::OFF;
 static uint32_t   stateSince = 0;
 static float      railV = 0.0f;
 static bool       railFilterPrimed = false;
 
 static bool ampOn = false, relayOn = false;   // tracked here: output pins can't be read back reliably
+static volatile bool relayToggleRequested = false;  // set from the BLE callback, handled in boardIoUpdate()
 
-static void setEnables(bool amp, bool relay) {
-  if (!relay) digitalWrite(PIN_RELAY_EN, LOW);  // relay always drops before the amp
-  digitalWrite(PIN_AMP_EN, amp ? HIGH : LOW);
-  if (relay) digitalWrite(PIN_RELAY_EN, HIGH);
-  ampOn = amp;
-  relayOn = relay;
+static void setAmp(bool on) {
+  digitalWrite(PIN_AMP_EN, on ? HIGH : LOW);
+  ampOn = on;
+}
+
+static void setRelay(bool on) {
+  digitalWrite(PIN_RELAY_EN, on ? HIGH : LOW);
+  relayOn = on;
 }
 
 static float readRailOnce() {
@@ -62,9 +65,10 @@ static void updatePower() {
 
   // Any time the rail sags below the off threshold, shut down: relay first, then amp.
   if (railV < RAIL_OFF_V && powerState != PowerState::OFF) {
-    setEnables(false, false);
+    setRelay(false);
+    setAmp(false);
     powerState = PowerState::OFF;
-    Serial.printf("[power] rail %.2f V below %.1f V -> AMP_EN/RELAY_EN off\n", railV, RAIL_OFF_V);
+    Serial.printf("[power] rail %.2f V below %.1f V -> AMP_EN and RELAY_EN off\n", railV, RAIL_OFF_V);
     return;
   }
 
@@ -80,18 +84,9 @@ static void updatePower() {
       if (railV < RAIL_ON_V) {
         powerState = PowerState::OFF;                 // dipped, start over
       } else if (now - stateSince >= RAIL_ON_HOLD_MS) {
-        setEnables(true, false);
-        powerState = PowerState::AMP_ON;
-        stateSince = now;
-        Serial.printf("[power] rail %.2f V -> AMP_EN on\n", railV);
-      }
-      break;
-
-    case PowerState::AMP_ON:
-      if (now - stateSince >= RELAY_DELAY_MS) {
-        setEnables(true, true);
+        setAmp(true);
         powerState = PowerState::ON;
-        Serial.println("[power] RELAY_EN on");
+        Serial.printf("[power] rail %.2f V -> AMP_EN on\n", railV);
       }
       break;
 
@@ -100,6 +95,22 @@ static void updatePower() {
   }
 }
 
+static void updateRelay() {
+  if (!relayToggleRequested) return;
+  relayToggleRequested = false;
+  if (relayOn) {
+    setRelay(false);
+    Serial.println("[relay] off");
+  } else if (ampOn) {
+    setRelay(true);
+    Serial.println("[relay] on");
+  } else {
+    Serial.printf("[relay] not turned on: rail %.2f V, AMP_EN is off\n", railV);
+  }
+}
+
+void  relayToggle()   { relayToggleRequested = true; }
+bool  relayIsOn()     { return relayOn; }
 float railVolts()     { return railV; }
 bool  powerEnabled()  { return powerState == PowerState::ON; }
 bool  buckPowerGood() { return digitalRead(PIN_BUCK_PG) == HIGH; }
@@ -202,6 +213,7 @@ void boardIoBegin() {
 
 void boardIoUpdate() {
   updatePower();
+  updateRelay();
 
   // Print encoder movement (reads the position only, so encoderTakeDelta() is left for real use).
   static int32_t lastPos = 0;

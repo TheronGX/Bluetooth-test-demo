@@ -4,9 +4,9 @@ BLE link between the foot pedal and the main board.
 
 | Folder | Board | Role |
 |---|---|---|
-| `src/` (repo root project) | ESP32-S3-DevKitC-1-N8R8 | BLE server "ESP32_S3_LED_Control". Writing `'G'`/`'B'` to the characteristic sets the RGB LED to green/blue. Starts green. |
-| `pedal/` (separate PlatformIO project) | Seeed Studio XIAO ESP32S3 (102010634) | BLE client. Button J1 selects green, the footswitch selects blue. Pressing the button for the color already showing does nothing. |
-| `ble_controller.py` | Laptop | Test client: type `G`/`B` to send colors without the pedal. |
+| `src/` (repo root project) | ESP32-S3-DevKitC-1-N8R8 | BLE server "ESP32_S3_LED_Control". Receives one-byte commands from the pedal (see below). |
+| `pedal/` (separate PlatformIO project) | Seeed Studio XIAO ESP32S3 (102010634) | BLE client. The footswitch toggles the LED color, button J1 toggles the relay. |
+| `ble_controller.py` | Laptop | Test client: type `C`/`R` to send commands without the pedal. |
 
 ## Pedal wiring
 - Footswitch between **D1** and **GND** (internal pull-up, no resistor needed).
@@ -15,8 +15,8 @@ BLE link between the foot pedal and the main board.
 ## Commands (one byte written to the characteristic)
 | Byte | Meaning |
 |---|---|
-| `G` | Green (button J1) – startup color |
-| `B` | Blue (footswitch) |
+| `C` | Toggle RGB LED green/blue (footswitch). Starts green |
+| `R` | Toggle relay (button J1). Starts off; only turns on while the 24 V rail is good |
 - Onboard LED blinks while searching, stays on when connected.
 
 ## Main board pins
@@ -34,7 +34,7 @@ Defined in `src/pins.h`, I/O code in `src/board_io.cpp`.
 | SDO | 13 | SPI MISO |
 | DAC_Reset | 14 | Active low |
 | DAC_Trig | 15 | Falling edge starts pattern |
-| RELAY_EN | 16 | On 250 ms after AMP_EN; off first |
+| RELAY_EN | 16 | Toggled by pedal button J1. Starts off; forced off if the rail drops |
 
 ## Building
 - Main board: open the repo root in PlatformIO and upload.

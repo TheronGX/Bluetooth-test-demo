@@ -8,7 +8,11 @@ void boardIoUpdate();   // call often from loop() (every ~10 ms)
 
 // ---------- Power ----------
 float railVolts();      // last filtered 24 V rail reading, in volts
-bool  powerEnabled();   // true when AMP_EN and RELAY_EN are both on
+bool  powerEnabled();   // true when AMP_EN is on (rail is good)
+
+// ---------- Relay ----------
+void  relayToggle();    // safe to call from the BLE callback; applied in boardIoUpdate()
+bool  relayIsOn();      // starts off; only turns on while AMP_EN is on
 bool  buckPowerGood();  // state of BUCK_PG
 
 // ---------- Rotary encoder ----------

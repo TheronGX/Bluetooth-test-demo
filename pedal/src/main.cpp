@@ -1,10 +1,9 @@
 // Foot pedal: Seeed Studio XIAO ESP32S3 (102010634) as a BLE client.
-// Two buttons select the color of the RGB LED on the main ESP32-S3-DevKitC-1
-// (BLE server, see ../src/main.cpp). The LED starts green.
-//   Button J1   -> green, sends 'G'
-//   Footswitch  -> blue,  sends 'B'
-// Pressing the button for the color that is already showing changes nothing;
-// the LED only changes when the other button is pressed.
+// Two buttons send commands to the main ESP32-S3-DevKitC-1 (BLE server, see
+// ../src/main.cpp). The main board keeps the state; the pedal only says "toggle".
+//   Footswitch -> 'C' : toggle the RGB LED between green and blue (starts green)
+//   Button J1  -> 'R' : toggle the relay on/off (starts off)
+// Presses made while not connected are ignored (the LED blinks while searching).
 //
 // Wiring: footswitch between D1 (GPIO2) and GND; button J1 between D3 (GPIO4)
 // and GND. The internal pull-ups are used, so no external resistors are needed.
@@ -19,8 +18,8 @@
 static BLEUUID SERVICE_UUID("4fafc201-1fb5-459e-8fcc-c5c9c331914b");
 static BLEUUID CHARACTERISTIC_UUID("beb5483e-36e1-4688-b7f5-ea07361b26a8");
 
-constexpr int PIN_SWITCH = D1;        // footswitch to GND -> blue
-constexpr int PIN_J1 = D3;            // button J1 to GND  -> green
+constexpr int PIN_SWITCH = D1;        // footswitch to GND -> toggle LED color
+constexpr int PIN_J1 = D3;            // button J1 to GND  -> toggle relay
 constexpr int PIN_LED = LED_BUILTIN;  // GPIO21, active low
 constexpr uint32_t DEBOUNCE_MS = 30;
 constexpr uint32_t SCAN_SECONDS = 3;
@@ -29,10 +28,9 @@ static BLEAdvertisedDevice *target = nullptr;  // receiver found by the scan
 static BLEClient *client = nullptr;
 static BLERemoteCharacteristic *modeChar = nullptr;
 static volatile bool connected = false;
-static bool needSync = false;  // send the current color right after (re)connecting
 
-enum Color : uint8_t { COLOR_GREEN = 'G', COLOR_BLUE = 'B' };
-static Color color = COLOR_GREEN;    // must match the main board's startup color
+constexpr uint8_t CMD_TOGGLE_COLOR = 'C';
+constexpr uint8_t CMD_TOGGLE_RELAY = 'R';
 
 // ---------- BLE callbacks ----------
 class ScanCallbacks : public BLEAdvertisedDeviceCallbacks {
@@ -79,27 +77,17 @@ static bool connectToReceiver() {
     return false;
   }
   connected = true;
-  needSync = true;
   Serial.println("Connected to receiver");
   return true;
 }
 
-static void sendColor() {
-  if (!connected || !modeChar) return;
-  uint8_t c = color;
-  modeChar->writeValue(&c, 1, true);  // write with response so delivery is confirmed
-  Serial.printf("Sent color %c\n", c);
-}
-
-// Select a color. Does nothing if that color is already selected.
-static void selectColor(Color c, const char *who) {
-  if (c == color) {
-    Serial.printf("%s pressed -> already %s, no change\n", who, c == COLOR_GREEN ? "green" : "blue");
+static void sendCommand(uint8_t cmd, const char *who) {
+  if (!connected || !modeChar) {
+    Serial.printf("%s pressed -> not connected, ignored\n", who);
     return;
   }
-  color = c;
-  Serial.printf("%s pressed -> %s\n", who, c == COLOR_GREEN ? "green" : "blue");
-  sendColor();  // if not connected, the color is sent on reconnect
+  modeChar->writeValue(&cmd, 1, true);  // write with response so delivery is confirmed
+  Serial.printf("%s pressed -> sent %c\n", who, cmd);
 }
 
 // Debounced push button wired to GND (internal pull-up).
@@ -150,8 +138,8 @@ void setup() {
 }
 
 void loop() {
-  if (pedal.pressed()) selectColor(COLOR_BLUE, "Footswitch");
-  if (buttonJ1.pressed()) selectColor(COLOR_GREEN, "J1");
+  if (pedal.pressed()) sendCommand(CMD_TOGGLE_COLOR, "Footswitch");
+  if (buttonJ1.pressed()) sendCommand(CMD_TOGGLE_RELAY, "J1");
 
   if (!connected) {
     if (target) {
@@ -163,9 +151,6 @@ void loop() {
       BLEDevice::getScan()->start(SCAN_SECONDS, false);  // blocks up to SCAN_SECONDS
       BLEDevice::getScan()->clearResults();
     }
-  } else if (needSync) {
-    needSync = false;
-    sendColor();  // keep the receiver in step after a reconnect or receiver reset
   }
 
   updateLed();
