@@ -23,6 +23,8 @@ async def main():
         print("--- Controls ---")
         print("Type '1' + Enter -> Turn RGB LED On")
         print("Type '0' + Enter -> Turn RGB LED Off")
+        print("Type 'G' + Enter -> Green LED On (same as pedal button J2)")
+        print("Type 'g' + Enter -> Green LED Off")
         print("Type 'q' + Enter -> Quit\n")
 
         loop = asyncio.get_event_loop()
@@ -40,11 +42,14 @@ async def main():
                 # Write byte string '0' to the characteristic
                 await client.write_gatt_char(CHARACTERISTIC_UUID, b'0')
                 print("-> Command Sent: LED OFF")
+            elif cmd in ('G', 'g'):
+                await client.write_gatt_char(CHARACTERISTIC_UUID, cmd.encode())
+                print(f"-> Command Sent: green {'ON' if cmd == 'G' else 'OFF'}")
             elif cmd.lower() == 'q':
                 print("Disconnecting and exiting...")
                 break
             else:
-                print("Invalid input. Use '1' for ON, '0' for OFF, or 'q' to quit.")
+                print("Invalid input. Use '1'/'0' for mode, 'G'/'g' for green, or 'q' to quit.")
 
 if __name__ == "__main__":
     try:

@@ -9,6 +9,19 @@ constexpr gpio_num_t LED_RGB = GPIO_NUM_38;
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 
+// Commands written to the characteristic:
+//   '1' / '0' : mode on / off (footswitch)  -> blue on the RGB LED
+//   'G' / 'g' : green LED on / off (button J2 on the pedal)
+// Both can be on at once; the RGB LED then shows both colors mixed.
+static bool modeOn = false;
+static bool greenOn = false;
+
+static void updateLed() {
+    uint8_t g = greenOn ? 150 : (modeOn ? 6 : 0);
+    uint8_t b = modeOn ? 150 : 0;
+    neopixelWrite(LED_RGB, 0, g, b);
+}
+
 // Restart advertising after a disconnect so the pedal (or laptop) can reconnect
 // without resetting this board.
 class ServerCallbacks : public BLEServerCallbacks {
@@ -24,17 +37,17 @@ class ServerCallbacks : public BLEServerCallbacks {
 class LEDCallbacks: public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic *pCharacteristic) override {
         String value = pCharacteristic->getValue().c_str();
-        if (value.length() > 0) {
-            if (value[0] == '1') {
-                // Turn RGB LED ON (Green: Red=0, Green=255, Blue=0)
-                neopixelWrite(LED_RGB, 0, 6, 150);
-                Serial.println("BLE Command Received: LED ON (Green)");
-            } else if (value[0] == '0') {
-                // Turn RGB LED OFF (Red=0, Green=0, Blue=0)
-                neopixelWrite(LED_RGB, 0, 0, 0);
-                Serial.println("BLE Command Received: LED OFF");
-            }
+        if (value.length() == 0) return;
+        switch (value[0]) {
+            case '1': modeOn = true;   Serial.println("BLE Command Received: mode ON");   break;
+            case '0': modeOn = false;  Serial.println("BLE Command Received: mode OFF");  break;
+            case 'G': greenOn = true;  Serial.println("BLE Command Received: green ON");  break;
+            case 'g': greenOn = false; Serial.println("BLE Command Received: green OFF"); break;
+            default:
+                Serial.printf("BLE Command Received: unknown '%c'\n", value[0]);
+                return;
         }
+        updateLed();
     }
 };
 
@@ -42,7 +55,7 @@ void setup() {
   Serial.begin(115200);
   
   // Clear RGB LED state on boot
-  neopixelWrite(LED_RGB, 0, 0, 0);
+  updateLed();
 
   // Initialize BLE
   BLEDevice::init("ESP32_S3_LED_Control");
