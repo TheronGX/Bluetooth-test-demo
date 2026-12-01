@@ -2,9 +2,11 @@
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
+#include "pins.h"
+#include "board_io.h"
 
 // Onboard WS2812 RGB LED pin on ESP32-S3-DevKitC-1
-constexpr gpio_num_t LED_RGB = GPIO_NUM_38;
+constexpr uint8_t LED_RGB = PIN_LED_RGB;
 
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
@@ -51,7 +53,10 @@ class LEDCallbacks: public BLECharacteristicCallbacks {
 
 void setup() {
   Serial.begin(115200);
-  
+
+  // I/O first so AMP_EN / RELAY_EN are driven low as early as possible
+  boardIoBegin();
+
   // Start green
   updateLed();
 
@@ -79,7 +84,8 @@ void setup() {
 }
 
 void loop() {
-  delay(1000);
+  boardIoUpdate();   // rail sensing, AMP_EN / RELAY_EN, encoder
+  delay(10);
 }
 
 

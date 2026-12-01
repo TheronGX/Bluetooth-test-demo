@@ -19,6 +19,23 @@ BLE link between the foot pedal and the main board.
 | `B` | Blue (footswitch) |
 - Onboard LED blinks while searching, stays on when connected.
 
+## Main board pins
+Defined in `src/pins.h`, I/O code in `src/board_io.cpp`.
+
+| Signal | GPIO | Notes |
+|---|---|---|
+| Rail sense | 1 | 24 V through 100k/10k divider (~2.18 V at 24 V) |
+| AMP_EN | 4 | LM5105 enable. On after rail ≥ 21 V for 200 ms; off below 19 V |
+| BUCK_PG | 5 | Buck power-good input (read only) |
+| ENC_A / ENC_B | 6 / 7 | Rotary encoder, internal pull-ups, interrupt decoding |
+| DAC_CS | 10 | SPI chip select, active low |
+| SDIO | 11 | SPI MOSI |
+| SCLK | 12 | SPI clock, 10 MHz mode 0 |
+| SDO | 13 | SPI MISO |
+| DAC_Reset | 14 | Active low |
+| DAC_Trig | 15 | Falling edge starts pattern |
+| RELAY_EN | 16 | On 250 ms after AMP_EN; off first |
+
 ## Building
 - Main board: open the repo root in PlatformIO and upload.
 - Pedal: open the `pedal/` folder in PlatformIO and upload.
