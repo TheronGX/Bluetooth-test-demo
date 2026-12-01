@@ -21,7 +21,7 @@ async def main():
     async with BleakClient(device) as client:
         print(f"Connected to {DEVICE_NAME}\n")
         print("--- Controls ---")
-        print("Type '1' + Enter -> Turn RGB LED Green")
+        print("Type '1' + Enter -> Turn RGB LED On")
         print("Type '0' + Enter -> Turn RGB LED Off")
         print("Type 'q' + Enter -> Quit\n")
 

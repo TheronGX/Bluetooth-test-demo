@@ -9,6 +9,18 @@ constexpr gpio_num_t LED_RGB = GPIO_NUM_38;
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 
+// Restart advertising after a disconnect so the pedal (or laptop) can reconnect
+// without resetting this board.
+class ServerCallbacks : public BLEServerCallbacks {
+    void onConnect(BLEServer *pServer) override {
+        Serial.println("BLE client connected");
+    }
+    void onDisconnect(BLEServer *pServer) override {
+        Serial.println("BLE client disconnected, advertising again");
+        BLEDevice::startAdvertising();
+    }
+};
+
 class LEDCallbacks: public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic *pCharacteristic) override {
         String value = pCharacteristic->getValue().c_str();
@@ -35,6 +47,7 @@ void setup() {
   // Initialize BLE
   BLEDevice::init("ESP32_S3_LED_Control");
   BLEServer *pServer = BLEDevice::createServer();
+  pServer->setCallbacks(new ServerCallbacks());
   BLEService *pService = pServer->createService(SERVICE_UUID);
 
   // Create Write Characteristic
